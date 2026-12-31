@@ -1,10 +1,10 @@
 {
-  description = "Dagu development shell";
+  description = "Dagu development shell and NixOS module";
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
 
   outputs =
-    { nixpkgs, ... }:
+    { nixpkgs, self, ... }:
     let
       systems = [
         "x86_64-linux"
@@ -35,6 +35,24 @@
           ];
         };
       });
+
+      packages = forEachSystem (pkgs: {
+        dagu = pkgs.callPackage ./nix/package.nix {
+          # goreleaser-equivalent stamping; "dev" when the tree is dirty.
+          version = self.shortRev or self.dirtyShortRev or "dev";
+          commit = self.rev or self.dirtyRev or "";
+        };
+        default = self.packages.${pkgs.system}.dagu;
+      });
+
+      # NixOS module — system-independent. Injects the flake-built package as
+      # a module argument so consumers need no specialArgs.
+      nixosModules.default =
+        { pkgs, ... }:
+        {
+          _module.args.dagu = self.packages.${pkgs.system}.dagu;
+          imports = [ ./nix/module.nix ];
+        };
 
       formatter = forEachSystem (pkgs: pkgs.nixfmt-tree);
     };
